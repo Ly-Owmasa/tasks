@@ -9,6 +9,15 @@ CSS and JavaScript, with no framework and no build step.
 - **Add**: type a task and press enter. **Tap** a task to check it off.
 - **Edit or delete**: tap the `···` on a task, or long-press it. After a
   delete, tap **Undo** in the bar that appears.
+- **Side tasks**: in that same sheet, type a step under **Side tasks** and
+  press enter. Side tasks sit under their task, each with its own check,
+  and are saved as soon as you add, check or remove them (× removes one).
+  Checking them all doesn't check off the main task. They go wherever
+  their task goes, and **Add back** brings back only the unfinished ones.
+- **Move to**: the sheet also offers the two other lists. Moving keeps the
+  task's wording, check and side tasks, and gives it that list's current
+  day, week or month, so a daily task moved to Weekly stays until Sunday
+  night. Tap **Undo** to move it back.
 - **Daily** tasks move to Past at midnight local time, done or not.
 - **Weekly** tasks stay (checked ones too) until Sunday night ends.
   Weeks run Monday to Sunday.
@@ -44,6 +53,7 @@ js/app.js              screens and interactions
 js/periods.js          day/week/month logic (no clock access, testable)
 js/db.js               IndexedDB storage
 js/backup.js           export and import
+js/tasks.js            side tasks and moving between lists (testable)
 js/clock.js            real clock, or a fake one for testing
 fonts/                 Figtree, bundled (SIL Open Font License, see OFL.txt)
 icons/                 app icons
