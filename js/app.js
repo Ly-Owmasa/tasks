@@ -4,6 +4,9 @@ import {
 import { openTaskDB } from './db.js';
 import { now, isFakeClock } from './clock.js';
 import { makeBackup, parseBackup, backupFileName } from './backup.js';
+import {
+  sidesOf, withSideAdded, withSideToggled, withSideRemoved, unfinishedSides,
+} from './tasks.js';
 
 // A fake clock (?clock=...) gets its own database, so tests never touch real tasks.
 const DB_NAME = isFakeClock ? 'tasks-test-clock' : 'tasks';
@@ -19,6 +22,7 @@ const LABELS = {
 const ICONS = {
   check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4.2 4.2 8.8-9.4"/></svg>',
   more: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>',
+  close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>',
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -38,6 +42,10 @@ const els = {
   editSheet: $('#edit-sheet'),
   editForm: $('#edit-form'),
   editText: $('#edit-text'),
+  sideSection: $('#side-section'),
+  sheetSides: $('#sheet-sides'),
+  sideForm: $('#side-form'),
+  sideText: $('#side-text'),
   menuSheet: $('#menu-sheet'),
   storageStatus: $('#storage-status'),
   installBtn: $('#install-btn'),
@@ -94,11 +102,16 @@ function persist(promise) {
 
 // ---------- Tasks ----------
 
+/** A sort key that puts a task at the end of its list. */
+function nextOrder() {
+  const order = Math.max(now().getTime(), state.lastOrder + 1);
+  state.lastOrder = order;
+  return order;
+}
+
 function newTask(list, text) {
   const n = now();
   const period = periodFor(list, n);
-  const order = Math.max(n.getTime(), state.lastOrder + 1);
-  state.lastOrder = order;
   return {
     id: uid(),
     list,
@@ -106,10 +119,16 @@ function newTask(list, text) {
     done: false,
     doneAt: null,
     createdAt: n.getTime(),
-    order,
+    order: nextOrder(),
     periodStart: period.start, // local dates of the task's day, week or month
     periodEnd: period.end,
   };
+}
+
+function saveTask(updated) {
+  state.tasks.set(updated.id, updated);
+  render();
+  persist(state.db.put(updated));
 }
 
 function addTask(text) {
@@ -129,7 +148,7 @@ function toggleTask(id) {
   const row = els.view.querySelector(`[data-id="${id}"]`);
   if (row) {
     row.classList.toggle('is-done', updated.done);
-    row.querySelector('[role="checkbox"]').setAttribute('aria-checked', String(updated.done));
+    row.querySelector('.task-main').setAttribute('aria-checked', String(updated.done));
     renderHeader();
   } else {
     render();
@@ -159,10 +178,48 @@ function deleteTask(id) {
   });
 }
 
+// ---------- Side tasks ----------
+
+function addSide(id, text) {
+  const task = state.tasks.get(id);
+  if (!task || isPast(task, now())) return;
+  const updated = withSideAdded(task, uid(), text);
+  if (updated === task) return;
+  saveTask(updated);
+  refreshSheet(id);
+}
+
+function toggleSide(id, sideId) {
+  const task = state.tasks.get(id);
+  if (!task || isPast(task, now())) return render();
+  const updated = withSideToggled(task, sideId);
+  state.tasks.set(id, updated);
+  // Update the row in place so the check animates.
+  const done = sidesOf(updated).find((s) => s.id === sideId)?.done ?? false;
+  const item = els.view.querySelector(`[data-id="${id}"] [data-side-id="${sideId}"]`);
+  if (item) {
+    item.classList.toggle('is-done', done);
+    item.querySelector('.side-main').setAttribute('aria-checked', String(done));
+  } else {
+    render();
+  }
+  refreshSheet(id);
+  persist(state.db.put(updated));
+}
+
+function removeSide(id, sideId) {
+  const task = state.tasks.get(id);
+  if (!task || isPast(task, now())) return;
+  saveTask(withSideRemoved(task, sideId));
+  refreshSheet(id);
+}
+
 function addBack(id) {
   const past = state.tasks.get(id);
   if (!past || past.done) return;
   const task = { ...newTask(past.list, past.text), carriedFrom: past.id };
+  const sides = unfinishedSides(past, uid);
+  if (sides.length) task.sides = sides;
   const marked = { ...past, carriedTo: task.id };
   state.tasks.set(task.id, task);
   state.tasks.set(past.id, marked);
@@ -222,22 +279,45 @@ function renderList(list, tasks) {
 }
 
 function taskRow(task) {
+  const sides = sidesOf(task);
   return h('li', { class: `task${task.done ? ' is-done' : ''}`, dataset: { id: task.id } },
+    h('div', { class: 'task-row' },
+      h('button', {
+        type: 'button',
+        class: 'task-main',
+        role: 'checkbox',
+        'aria-checked': String(task.done),
+        dataset: { action: 'toggle' },
+      },
+      h('span', { class: 'check' }, icon('check')),
+      h('span', { class: 'task-text', text: task.text })),
+      h('button', {
+        type: 'button',
+        class: 'task-more',
+        'aria-label': `Edit or delete “${task.text}”`,
+        dataset: { action: 'edit' },
+      }, icon('more'))),
+    sides.length ? h('ul', { class: 'sides' }, sides.map((s) => sideRow(s, 'toggle-side'))) : null);
+}
+
+/** A checkable side task; `action` is data-action in the list, data-sheet-action in the sheet. */
+function sideRow(side, action, removable = false) {
+  return h('li', { class: `side${side.done ? ' is-done' : ''}`, dataset: { sideId: side.id } },
     h('button', {
       type: 'button',
-      class: 'task-main',
+      class: 'side-main',
       role: 'checkbox',
-      'aria-checked': String(task.done),
-      dataset: { action: 'toggle' },
+      'aria-checked': String(side.done),
+      dataset: removable ? { sheetAction: action } : { action },
     },
-    h('span', { class: 'check' }, icon('check')),
-    h('span', { class: 'task-text', text: task.text })),
-    h('button', {
+    h('span', { class: 'side-check' }, icon('check')),
+    h('span', { class: 'side-text', text: side.text })),
+    removable ? h('button', {
       type: 'button',
-      class: 'task-more',
-      'aria-label': `Edit or delete “${task.text}”`,
-      dataset: { action: 'edit' },
-    }, icon('more')));
+      class: 'side-remove',
+      'aria-label': `Remove side task “${side.text}”`,
+      dataset: { sheetAction: 'remove-side' },
+    }, icon('close')) : null);
 }
 
 function renderPast(past, n) {
@@ -279,12 +359,19 @@ function pastRow(task) {
         text: 'Add back',
       });
   }
+  const sides = sidesOf(task);
   return h('li', { class: `past-task ${task.done ? 'is-done' : 'is-open'}`, dataset: { id: task.id } },
-    h('span', { class: 'status' }, task.done ? icon('check') : null),
-    h('span', { class: 'past-text' },
-      task.text,
-      h('span', { class: 'visually-hidden', text: task.done ? ' (done)' : ' (not done)' })),
-    action);
+    h('div', { class: 'past-row' },
+      h('span', { class: 'status' }, task.done ? icon('check') : null),
+      h('span', { class: 'past-text' },
+        task.text,
+        h('span', { class: 'visually-hidden', text: task.done ? ' (done)' : ' (not done)' })),
+      action),
+    sides.length ? h('ul', { class: 'past-sides' }, sides.map((s) => h('li', { class: `past-side${s.done ? ' is-done' : ''}` },
+      h('span', { class: 'status status-small' }, s.done ? icon('check') : null),
+      h('span', { class: 'past-side-text' },
+        s.text,
+        h('span', { class: 'visually-hidden', text: s.done ? ' (done)' : ' (not done)' }))))) : null);
 }
 
 // ---------- Day changes ----------
@@ -350,6 +437,7 @@ els.view.addEventListener('click', (event) => {
   const id = target.closest('[data-id]')?.dataset.id;
   switch (target.dataset.action) {
     case 'toggle': toggleTask(id); break;
+    case 'toggle-side': toggleSide(id, target.closest('[data-side-id]').dataset.sideId); break;
     case 'edit': openEdit(id); break;
     case 'add-back': addBack(id); break;
     case 'more-past':
@@ -392,11 +480,42 @@ function openEdit(id) {
   if (!task) return;
   state.editing = id;
   els.editText.value = task.text;
+  els.sideText.value = '';
+  els.sideSection.hidden = isPast(task, now());
+  renderSheetSides();
   els.editSheet.showModal();
-  els.editText.focus();
-  const end = els.editText.value.length;
-  els.editText.setSelectionRange(end, end);
+  // Focus the sheet, not a field, so the phone keyboard doesn't cover it.
+  els.editSheet.focus();
 }
+
+function renderSheetSides() {
+  const task = state.tasks.get(state.editing);
+  const sides = task ? sidesOf(task) : [];
+  els.sheetSides.replaceChildren(...sides.map((s) => sideRow(s, 'toggle-side', true)));
+}
+
+/** Redraw the sheet's side tasks if it's open on this task. */
+function refreshSheet(id) {
+  if (els.editSheet.open && state.editing === id) renderSheetSides();
+}
+
+els.sideForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const text = els.sideText.value.trim();
+  if (!text) return;
+  addSide(state.editing, text);
+  els.sideText.value = '';
+  els.sideText.focus();
+});
+
+els.sheetSides.addEventListener('click', (event) => {
+  const target = event.target.closest('[data-sheet-action]');
+  if (!target) return;
+  checkDay();
+  const sideId = target.closest('[data-side-id]').dataset.sideId;
+  if (target.dataset.sheetAction === 'toggle-side') toggleSide(state.editing, sideId);
+  else if (target.dataset.sheetAction === 'remove-side') removeSide(state.editing, sideId);
+});
 
 els.editForm.addEventListener('submit', (event) => {
   event.preventDefault();

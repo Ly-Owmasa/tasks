@@ -2,7 +2,7 @@
 // served from the cache first. After changing any app file, bump VERSION so
 // phones pick up the new files.
 
-const VERSION = 'v3';
+const VERSION = 'v4';
 const CACHE = `tasks-${VERSION}`;
 const ASSETS = [
   'index.html',
@@ -13,6 +13,7 @@ const ASSETS = [
   'js/db.js',
   'js/clock.js',
   'js/backup.js',
+  'js/tasks.js',
   'fonts/figtree-latin.woff2',
   'fonts/figtree-latin-ext.woff2',
   'icons/icon-192.png',

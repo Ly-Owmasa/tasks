@@ -50,18 +50,28 @@
     </div>
   </div>
 
-  <dialog class="sheet" id="edit-sheet" aria-labelledby="edit-title" closedby="any">
-    <form class="sheet-body" id="edit-form">
+  <dialog class="sheet" id="edit-sheet" aria-labelledby="edit-title" closedby="any" tabindex="-1" autofocus>
+    <div class="sheet-body">
       <h2 id="edit-title">Edit task</h2>
-      <input class="field" id="edit-text" type="text" maxlength="500" enterkeyhint="done"
-             autocapitalize="sentences" aria-label="Task">
+      <form id="edit-form">
+        <input class="field" id="edit-text" type="text" maxlength="500" enterkeyhint="done"
+               autocapitalize="sentences" aria-label="Task">
+      </form>
+      <section id="side-section" aria-labelledby="side-title">
+        <h3 class="sheet-label" id="side-title">Side tasks</h3>
+        <ul class="sheet-sides" id="sheet-sides"></ul>
+        <form id="side-form">
+          <input class="field field-small" id="side-text" type="text" maxlength="500" enterkeyhint="done"
+                 autocapitalize="sentences" placeholder="Add a side task…" aria-label="Add a side task">
+        </form>
+      </section>
       <div class="sheet-actions">
         <button type="button" class="btn btn-danger" id="edit-delete">Delete</button>
         <span class="spacer"></span>
         <button type="button" class="btn btn-quiet" id="edit-cancel">Cancel</button>
-        <button type="submit" class="btn btn-primary">Save</button>
+        <button type="submit" class="btn btn-primary" form="edit-form">Save</button>
       </div>
-    </form>
+    </div>
   </dialog>
 
   <dialog class="sheet" id="menu-sheet" aria-labelledby="menu-title" closedby="any">
