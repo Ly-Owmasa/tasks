@@ -22,7 +22,7 @@ const zones = [
 
 let failed = 0;
 for (const zone of zones) {
-  const run = spawnSync(process.execPath, ['--test', '--test-reporter=tap', join(here, 'periods.test.js'), join(here, 'backup.test.js')], {
+  const run = spawnSync(process.execPath, ['--test', '--test-reporter=tap', join(here, 'periods.test.js'), join(here, 'backup.test.js'), join(here, 'tasks.test.js')], {
     env: { ...process.env, TZ: zone },
     encoding: 'utf8',
   });
