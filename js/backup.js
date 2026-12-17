@@ -1,6 +1,7 @@
 // Backup files: a JSON document with every task, current and past.
 
 import { LISTS, localDateString } from './periods.js';
+import { MAX_SIDES } from './tasks.js';
 
 export const BACKUP_FORMAT = 'tasks-pwa-backup';
 export const BACKUP_VERSION = 1;
@@ -46,7 +47,25 @@ export function cleanTask(t) {
   };
   if (typeof t.carriedFrom === 'string') task.carriedFrom = t.carriedFrom;
   if (typeof t.carriedTo === 'string') task.carriedTo = t.carriedTo;
+  const sides = cleanSides(t.sides);
+  if (sides.length) task.sides = sides;
   return task;
+}
+
+/** Valid side tasks only: an id, non-blank text, a done flag; no duplicates. */
+function cleanSides(raw) {
+  if (!Array.isArray(raw)) return [];
+  const sides = [];
+  const seen = new Set();
+  for (const s of raw) {
+    if (sides.length >= MAX_SIDES) break;
+    if (!s || typeof s !== 'object') continue;
+    if (typeof s.id !== 'string' || !s.id || seen.has(s.id)) continue;
+    if (typeof s.text !== 'string' || !s.text.trim()) continue;
+    seen.add(s.id);
+    sides.push({ id: s.id, text: s.text.trim().slice(0, MAX_TEXT), done: s.done === true });
+  }
+  return sides;
 }
 
 /** Parse a backup file's text. Throws an Error with a readable message. */

@@ -21,6 +21,51 @@ test('backup round trip keeps every task', () => {
   assert.deepEqual(parsed.tasks, tasks);
 });
 
+test('backup round trip keeps side tasks', () => {
+  const tasks = [task('a', {
+    sides: [{ id: 's1', text: 'Buy paint', done: false }, { id: 's2', text: 'Tape the edges', done: true }],
+  })];
+  const parsed = parseBackup(JSON.stringify(makeBackup(tasks, now)));
+  assert.deepEqual(parsed.tasks, tasks);
+});
+
+test('cleans broken side tasks', () => {
+  const raw = task('a', {
+    sides: [
+      null, 'x', { text: 'no id' }, { id: 'a', text: '   ' },
+      { id: 'b', text: '  Keep  ', done: 'yes' }, { id: 'b', text: 'dup' },
+      { id: 'c', text: 'C', done: true, extra: 1 },
+    ],
+  });
+  const parsed = parseBackup(JSON.stringify({ format: BACKUP_FORMAT, version: 1, tasks: [raw] }));
+  assert.deepEqual(parsed.tasks[0].sides, [
+    { id: 'b', text: 'Keep', done: false },
+    { id: 'c', text: 'C', done: true },
+  ]);
+});
+
+test('caps side tasks at 100', () => {
+  const sides = Array.from({ length: 150 }, (_, i) => ({ id: `s${i}`, text: `Side ${i}`, done: false }));
+  const parsed = parseBackup(JSON.stringify(makeBackup([task('a', { sides })], now)));
+  assert.equal(parsed.tasks[0].sides.length, 100);
+  assert.equal(parsed.tasks[0].sides[99].id, 's99');
+});
+
+test('drops an empty or invalid sides field', () => {
+  const file = JSON.stringify({
+    format: BACKUP_FORMAT,
+    version: 1,
+    tasks: [
+      task('a', { sides: 'nope' }),
+      task('b', { sides: [{ id: 'a', text: '' }] }),
+      task('c', { sides: [] }),
+    ],
+  });
+  const parsed = parseBackup(file);
+  assert.equal(parsed.tasks.length, 3);
+  for (const t of parsed.tasks) assert.equal('sides' in t, false, t.id);
+});
+
 test('file name uses the local date', () => {
   assert.equal(backupFileName(new Date(2026, 11, 31, 23, 59)), 'tasks-backup-2026-12-31.json');
 });
