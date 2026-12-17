@@ -533,11 +533,19 @@ els.sideForm.addEventListener('submit', (event) => {
   els.sideText.focus();
 });
 
+/** Keep a side task that was typed but not entered when Save or a move closes the sheet. */
+function addPendingSide() {
+  const text = els.sideText.value.trim();
+  els.sideText.value = '';
+  if (text) addSide(state.editing, text);
+}
+
 els.moveButtons.addEventListener('click', (event) => {
   const target = event.target.closest('[data-move]');
   if (!target) return;
   checkDay();
   const text = els.editText.value.trim();
+  addPendingSide();
   els.editSheet.close();
   moveTask(state.editing, target.dataset.move, text);
 });
@@ -555,6 +563,7 @@ els.editForm.addEventListener('submit', (event) => {
   event.preventDefault();
   const text = els.editText.value.trim();
   if (!text) return els.editText.focus();
+  addPendingSide();
   els.editSheet.close();
   editTask(state.editing, text);
 });
