@@ -6,6 +6,7 @@ import { now, isFakeClock } from './clock.js';
 import { makeBackup, parseBackup, backupFileName } from './backup.js';
 import {
   sidesOf, withSideAdded, withSideToggled, withSideRemoved, unfinishedSides,
+  movedTask, moveTargets,
 } from './tasks.js';
 
 // A fake clock (?clock=...) gets its own database, so tests never touch real tasks.
@@ -14,9 +15,9 @@ const PAST_PAGE = 20;
 const TABS = ['daily', 'weekly', 'monthly', 'past'];
 
 const LABELS = {
-  daily: { eyebrow: 'Today', placeholder: 'Add a task for today', empty: 'Nothing planned for today.', addedTo: 'today', tag: 'Day' },
-  weekly: { eyebrow: 'This week', placeholder: 'Add a task for this week', empty: 'Nothing planned for this week.', addedTo: 'this week', tag: 'Week' },
-  monthly: { eyebrow: 'This month', placeholder: 'Add a task for this month', empty: 'Nothing planned for this month.', addedTo: 'this month', tag: 'Month' },
+  daily: { name: 'Daily', eyebrow: 'Today', placeholder: 'Add a task for today', empty: 'Nothing planned for today.', addedTo: 'today', tag: 'Day' },
+  weekly: { name: 'Weekly', eyebrow: 'This week', placeholder: 'Add a task for this week', empty: 'Nothing planned for this week.', addedTo: 'this week', tag: 'Week' },
+  monthly: { name: 'Monthly', eyebrow: 'This month', placeholder: 'Add a task for this month', empty: 'Nothing planned for this month.', addedTo: 'this month', tag: 'Month' },
 };
 
 const ICONS = {
@@ -46,6 +47,8 @@ const els = {
   sheetSides: $('#sheet-sides'),
   sideForm: $('#side-form'),
   sideText: $('#side-text'),
+  moveSection: $('#move-section'),
+  moveButtons: $('#move-buttons'),
   menuSheet: $('#menu-sheet'),
   storageStatus: $('#storage-status'),
   installBtn: $('#install-btn'),
@@ -175,6 +178,20 @@ function deleteTask(id) {
     state.tasks.set(task.id, task);
     render();
     persist(state.db.put(task));
+  });
+}
+
+/** Move a task to another list's current period; `text` is the sheet's wording. */
+function moveTask(id, list, text) {
+  const task = state.tasks.get(id);
+  if (!task || isPast(task, now())) return render();
+  const before = {
+    list: task.list, periodStart: task.periodStart, periodEnd: task.periodEnd, order: task.order,
+  };
+  saveTask(movedTask({ ...task, text: text || task.text }, list, now(), nextOrder()));
+  showToast(`Moved to ${LABELS[list].addedTo}`, 'Undo', () => {
+    const current = state.tasks.get(id);
+    if (current) saveTask({ ...current, ...before });
   });
 }
 
@@ -481,8 +498,16 @@ function openEdit(id) {
   state.editing = id;
   els.editText.value = task.text;
   els.sideText.value = '';
-  els.sideSection.hidden = isPast(task, now());
+  const past = isPast(task, now());
+  els.sideSection.hidden = past;
+  els.moveSection.hidden = past;
   renderSheetSides();
+  els.moveButtons.replaceChildren(...moveTargets(task.list).map((list) => h('button', {
+    type: 'button',
+    class: 'btn btn-quiet',
+    dataset: { move: list },
+    text: LABELS[list].name,
+  })));
   els.editSheet.showModal();
   // Focus the sheet, not a field, so the phone keyboard doesn't cover it.
   els.editSheet.focus();
@@ -506,6 +531,15 @@ els.sideForm.addEventListener('submit', (event) => {
   addSide(state.editing, text);
   els.sideText.value = '';
   els.sideText.focus();
+});
+
+els.moveButtons.addEventListener('click', (event) => {
+  const target = event.target.closest('[data-move]');
+  if (!target) return;
+  checkDay();
+  const text = els.editText.value.trim();
+  els.editSheet.close();
+  moveTask(state.editing, target.dataset.move, text);
 });
 
 els.sheetSides.addEventListener('click', (event) => {

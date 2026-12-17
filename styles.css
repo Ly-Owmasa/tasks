@@ -673,6 +673,12 @@ body.typing .composer { padding-bottom: calc(10px + env(safe-area-inset-bottom))
 }
 .side-remove:active { background: var(--surface); }
 
+.move-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
 .sheet-actions {
   display: flex;
   align-items: center;
